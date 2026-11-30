@@ -86,14 +86,19 @@ fn hooked_check(file: &[u8], sections: &[Section], sig: &game::Signature, failur
     "ok".into()
 }
 
-/// Which of the two resolvers failed on a signature, and the name in its error.
+/// Which of the two resolvers failed on a signature, and the name in its error. ItemGive is optional:
+/// `resolve` succeeds without it and only giving the item stops, so a missing ItemGive counts as a
+/// failure naming it, as a broken required signature would.
 fn outcome(module: &Module) -> [Result<(), String>; 2] {
     let name = |e: ResolveError| match e {
         ResolveError::Pattern { name, .. } => name.to_string(),
         other => format!("not a signature error: {other}"),
     };
     [
-        game::resolve(module).map(|_| ()).map_err(name),
+        game::resolve(module).map_err(name).and_then(|a| match a.item_give {
+            Some(_) => Ok(()),
+            None => Err("ItemGive".to_string()),
+        }),
         game::resolve_quick_start(module).map(|_| ()).map_err(name),
     ]
 }
