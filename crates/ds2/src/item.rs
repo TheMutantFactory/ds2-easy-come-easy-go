@@ -19,8 +19,11 @@ pub const SIMPLE: &str = "Saves your game and returns you to the desktop.";
 pub const DETAILED: &str = "Easy come, easy go. A foul parting gift for those\nwho have somewhere better to be.\n\nUse it to save your game and quit to the desktop.\nThere is no confirmation.\n\nDon't go hollow, I love you.\nhttps://mutantfactory.net/feedback";
 
 /// Returns ItemParam with the item's row added, or `None` if it's already there.
+///
+/// `item_param` is whatever the game loaded, which may be another mod's file in another editor's
+/// layout, so only its rows are taken (`Param::parse_rows`) and the copy is written in the game's own.
 pub fn add_row(item_param: &[u8]) -> Result<Option<Vec<u8>>, AddRowError> {
-    let mut param = Param::parse(item_param).map_err(AddRowError::Param)?;
+    let mut param = Param::parse_rows(item_param).map_err(AddRowError::Param)?;
     if param.row(ITEM).is_some() {
         return Ok(None);
     }
@@ -87,6 +90,26 @@ mod tests {
     fn a_param_that_already_has_the_row_is_left_alone() {
         let once = add_row(&item_param()).unwrap().unwrap();
         assert_eq!(add_row(&once), Ok(None));
+    }
+
+    /// SebasLv100's Easy Mode and other param mods saved with row names, as the game holds them and
+    /// as `read_with` copies them: the names past the last row aren't there.
+    #[test]
+    fn adds_the_row_to_a_param_saved_with_names() {
+        let mut named = Param::parse(&item_param()).unwrap();
+        named.name_every_row();
+        let bytes = named.to_bytes().unwrap();
+        let rows_end = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
+        let read = |at: usize, len: usize| bytes.get(at..at + len).map(<[u8]>::to_vec);
+        let in_memory = crate::param::read_with(read).unwrap();
+        assert_eq!(in_memory.len(), rows_end);
+
+        let out = add_row(&in_memory).unwrap().unwrap();
+        let param = Param::parse(&out).unwrap();
+        let row = param.row(ITEM).unwrap();
+        assert_eq!(row[..4], [9, 9, 9, 9]);
+        assert_eq!(row[4..8], ITEM.to_le_bytes());
+        assert_eq!(param.row(AGED_FEATHER).unwrap(), [1, 2, 3, 4, 5, 6, 7, 8]);
     }
 
     #[test]

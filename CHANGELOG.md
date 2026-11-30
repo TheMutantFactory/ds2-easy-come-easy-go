@@ -3,6 +3,28 @@
 Versions follow the release tags. Unreleased work is on `develop` or a `feature/*` branch until it's
 merged and tagged.
 
+## Unreleased
+
+The same shared-code changes as Pocket Bonfire's next release.
+
+### Fixed
+
+- **No Easy Go item with a param mod installed,** such as SebasLv100's Easy Mode `Param` folder. The log
+  said `couldn't add the item row ... row name is outside the string table`. The mod read ItemParam from
+  memory using its first field as the length, but that field is where the row names start. The game's own
+  params have no names, so the two matched until an editor-saved param came along. ItemParam is now read
+  by its row table, rows are taken wherever the table points, and the copy with the item's row leaves the
+  names out, which the game never reads. Thanks to SharpSwordEdge and JustTiny for the reports (#6).
+- **A hidden ItemGive no longer turns off the whole item.** If another mod changes ItemGive past
+  recognition, only giving the item to new characters stops; characters who have it can still use it to
+  quit, and the next launch that finds ItemGive hands it out (#3).
+
+### Testing
+
+- Unit tests for an editor-saved ItemParam with row names, read as the game holds it, and for the exact
+  `d3d11.dll` hook bytes from irockdude554's Seamless Co-op log, which 0.3.0 already finds ItemGive
+  behind (#3).
+
 ## 0.3.0 (2026-11-13)
 
 Holding up better when other mods change the game's code. The same changes as Pocket Bonfire 0.12.0,

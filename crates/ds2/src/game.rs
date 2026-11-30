@@ -106,7 +106,9 @@ pub struct Addresses {
     /// Address of the BaseA global (dereference it to get BaseA).
     pub base_a_global: usize,
     pub apply_sp_effect: usize,
-    pub item_give: usize,
+    /// Only needed to hand the item out, so the rest of a mod works without it. `None` when it wasn't
+    /// found; `resolve` logs why.
+    pub item_give: Option<usize>,
     pub fmg_lookup: usize,
     /// Address of the text manager global (dereference it to get the manager).
     pub text_manager_global: usize,
@@ -213,7 +215,9 @@ pub fn resolve(module: &Module) -> Result<Addresses, ResolveError> {
         module,
         base_a_global: target("BaseA", find(&module, "BaseA")?, 3, 7)?,
         apply_sp_effect: find(&module, "ApplySpEffect")?,
-        item_give: find(&module, "ItemGive")?,
+        item_give: find(&module, "ItemGive")
+            .map_err(|e| crate::log::line(format!("{e}: items can't be given, but ones already in the inventory still work")))
+            .ok(),
         fmg_lookup: find(&module, "FmgLookup")?,
         text_manager_global: target("TextManager", find(&module, "TextManager")?, 3, 7)?,
         quit_to_title: find(&module, "QuitToTitle")?,
@@ -294,7 +298,9 @@ impl Addresses {
     ///
     /// # Safety
     /// Calls into the game. The player must be in control, and `id` must be a row in ItemParam.
+    /// Returns false without calling anything if ItemGive wasn't found.
     pub unsafe fn give_item(&self, id: u32, amount: u16) -> bool {
+        let Some(item_give) = self.item_give else { return false };
         #[repr(C, align(16))]
         struct ItemStruct {
             kind: i32,
@@ -308,7 +314,7 @@ impl Addresses {
 
         let Some(bag) = self.base_a().and_then(|b| mem::chain(b, &CHAIN_ITEM_BAG)) else { return false };
         let item = ItemStruct { kind: 3, id, durability: f32::MAX, amount, upgrade: 0, infusion: 0 };
-        let give: Give = std::mem::transmute(self.item_give);
+        let give: Give = std::mem::transmute(item_give);
         give(bag, &item, 1, 0);
         true
     }
