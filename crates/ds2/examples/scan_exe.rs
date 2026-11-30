@@ -86,19 +86,14 @@ fn hooked_check(file: &[u8], sections: &[Section], sig: &game::Signature, failur
     "ok".into()
 }
 
-/// Which of the two resolvers failed on a signature, and the name in its error. ItemGive is optional:
-/// `resolve` succeeds without it and only giving the item stops, so a missing ItemGive counts as a
-/// failure naming it, as a broken required signature would.
+/// Which of the two resolvers failed on a signature, and the name in its error.
 fn outcome(module: &Module) -> [Result<(), String>; 2] {
     let name = |e: ResolveError| match e {
         ResolveError::Pattern { name, .. } => name.to_string(),
         other => format!("not a signature error: {other}"),
     };
     [
-        game::resolve(module).map_err(name).and_then(|a| match a.item_give {
-            Some(_) => Ok(()),
-            None => Err("ItemGive".to_string()),
-        }),
+        game::resolve(module).map(|_| ()).map_err(name),
         game::resolve_quick_start(module).map(|_| ()).map_err(name),
     ]
 }
@@ -128,9 +123,13 @@ fn damaged(file: &[u8], pe: usize, size_of_image: usize, sections: &[Section]) -
         }
         let module = Module { base: image.as_ptr() as usize, size: size_of_image, timestamp: 0 };
         let got = outcome(&module);
+        // ItemGive only hands items out, so losing it must leave everything else working.
+        let item_give_dropped = sig.name == "ItemGive" && game::resolve(&module).is_ok_and(|a| a.item_give.is_none());
         image[sig.rva..sig.rva + len].copy_from_slice(&saved);
         let failed: Vec<&String> = got.iter().filter_map(|r| r.as_ref().err()).collect();
         let verdict = match failed.as_slice() {
+            [] if item_give_dropped => "ok: only giving items is off, everything else resolves".to_string(),
+            [] if sig.name == "ItemGive" => "FAILS: nothing noticed, item_give is still set".to_string(),
             [one] if one.as_str() == sig.name => "ok: only its feature is off, and the error names it".to_string(),
             [] => "FAILS: nothing noticed".to_string(),
             [one] => format!("FAILS: the error names {one}"),
