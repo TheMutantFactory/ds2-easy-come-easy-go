@@ -25,6 +25,10 @@ const QUIT_TIMEOUT: Duration = Duration::from_secs(180);
 const TITLE_SETTLE: Duration = Duration::from_secs(2);
 /// How long a game call may wait for the main thread. It polls every frame, so this is generous.
 const MAIN_THREAD_WAIT: Duration = Duration::from_secs(2);
+/// How long the player must have been in control before the item is given. A brand-new character's
+/// first moments in the world keep the main thread busy for more than `MAIN_THREAD_WAIT` (the
+/// regression's `fresh` scenario saw the first give missed and the retry work a second later).
+const GRANT_SETTLE: Duration = Duration::from_secs(3);
 
 const TITLE: &str = "Easy Come, Easy Go";
 const SETTINGS: [Setting; 4] = [
@@ -331,6 +335,8 @@ struct Mod {
     item_row: ItemRow,
     character: Option<Vec<u16>>,
     item_settled: bool,
+    /// Since when the player has been in control without a break, for `GRANT_SETTLE`.
+    playable_since: Option<Instant>,
     main_thread_logged: bool,
     /// The item was used: the game is saving and heading to the title, then it closes.
     quitting: Option<Instant>,
@@ -344,6 +350,7 @@ impl Mod {
             item_row: ItemRow::Unknown,
             character: None,
             item_settled: false,
+            playable_since: None,
             main_thread_logged: false,
             quitting: None,
             at_title_since: None,
@@ -366,8 +373,13 @@ impl Mod {
         log_network();
         self.keep_item_row(addrs);
         if addrs.playable() {
+            let since = *self.playable_since.get_or_insert_with(Instant::now);
             self.note_character(addrs);
-            self.grant_item(addrs);
+            if since.elapsed() >= GRANT_SETTLE {
+                self.grant_item(addrs);
+            }
+        } else {
+            self.playable_since = None;
         }
         if ITEM_USED.swap(false, Ordering::SeqCst) {
             self.on_item_used(addrs);

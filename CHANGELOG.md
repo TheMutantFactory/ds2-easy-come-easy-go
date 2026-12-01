@@ -18,6 +18,9 @@ The same shared-code changes as Pocket Bonfire's next release.
 - **A hidden ItemGive no longer turns off the whole item.** If another mod changes ItemGive past
   recognition, only giving the item to new characters stops; characters who have it can still use it to
   quit, and the next launch that finds ItemGive hands it out (#3).
+- The item is given once the player has been in control for three seconds, not on the first frame. A
+  brand-new character's first moments keep the game's main thread busy, and the first try was dropped
+  with `give the item: the game's main thread didn't pick it up` before the retry worked.
 
 ### Testing
 
