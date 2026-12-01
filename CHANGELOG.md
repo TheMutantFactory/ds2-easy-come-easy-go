@@ -3,9 +3,10 @@
 Versions follow the release tags. Unreleased work is on `develop` or a `feature/*` branch until it's
 merged and tagged.
 
-## Unreleased
+## 0.3.1 (2026-12-01)
 
-The same shared-code changes as Pocket Bonfire's next release.
+Getting along with mods that edit params, such as SebasLv100's Easy Mode. The same shared-code changes
+as Pocket Bonfire 0.12.1.
 
 ### Fixed
 
@@ -18,9 +19,15 @@ The same shared-code changes as Pocket Bonfire's next release.
 - **A hidden ItemGive no longer turns off the whole item.** If another mod changes ItemGive past
   recognition, only giving the item to new characters stops; characters who have it can still use it to
   quit, and the next launch that finds ItemGive hands it out (#3).
-- The item is given once the player has been in control for three seconds, not on the first frame. A
-  brand-new character's first moments keep the game's main thread busy, and the first try was dropped
-  with `give the item: the game's main thread didn't pick it up` before the retry worked.
+- New characters get the item on the first try. It's given once the player has been in control for
+  three seconds, not on the first frame. A brand-new character's first moments keep the game's main
+  thread busy, and the first try was dropped with `give the item: the game's main thread didn't pick it
+  up` before the retry worked.
+
+### Documentation
+
+- The README's Troubleshooting section covers Windows Smart App Control, which blocks the unsigned mod
+  DLLs without a word: how to tell it's on, and what to do about it.
 
 ### Testing
 
