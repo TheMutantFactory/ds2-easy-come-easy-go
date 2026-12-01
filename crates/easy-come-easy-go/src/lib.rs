@@ -25,6 +25,10 @@ const QUIT_TIMEOUT: Duration = Duration::from_secs(180);
 const TITLE_SETTLE: Duration = Duration::from_secs(2);
 /// How long a game call may wait for the main thread. It polls every frame, so this is generous.
 const MAIN_THREAD_WAIT: Duration = Duration::from_secs(2);
+/// How long the player must have been in control before the item is given. A brand-new character's
+/// first moments in the world keep the main thread busy for more than `MAIN_THREAD_WAIT` (the
+/// regression's `fresh` scenario saw the first give missed and the retry work a second later).
+const GRANT_SETTLE: Duration = Duration::from_secs(3);
 
 const TITLE: &str = "Easy Come, Easy Go";
 const SETTINGS: [Setting; 4] = [
@@ -249,10 +253,10 @@ unsafe fn install(target: usize, detour: *mut c_void, orig: &AtomicUsize) -> Res
     Ok(())
 }
 
-/// Reads a whole param from memory. It starts with its own length, as the file does.
-fn read_param(addr: usize) -> Option<Vec<u8>> {
-    let len = ds2::mem::read::<u32>(addr)? as usize;
-    (0x40..=16 << 20).contains(&len).then(|| ds2::mem::read_bytes(addr, len)).flatten()
+/// Copies a param out of memory, up to the end of its last row. Its first field isn't its length: it's
+/// where the row names start, which is the end only when it has none (see `param::read_with`).
+fn read_param(addr: usize) -> Result<Vec<u8>, ds2::param::ParamError> {
+    ds2::param::read_with(|at, len| ds2::mem::read_bytes(addr + at, len))
 }
 
 type ApplySpEffectFn = unsafe extern "system" fn(usize, *const u8, u64, u64, u64, u64, u64, u64) -> u64;
@@ -331,6 +335,8 @@ struct Mod {
     item_row: ItemRow,
     character: Option<Vec<u16>>,
     item_settled: bool,
+    /// Since when the player has been in control without a break, for `GRANT_SETTLE`.
+    playable_since: Option<Instant>,
     main_thread_logged: bool,
     /// The item was used: the game is saving and heading to the title, then it closes.
     quitting: Option<Instant>,
@@ -344,6 +350,7 @@ impl Mod {
             item_row: ItemRow::Unknown,
             character: None,
             item_settled: false,
+            playable_since: None,
             main_thread_logged: false,
             quitting: None,
             at_title_since: None,
@@ -366,8 +373,13 @@ impl Mod {
         log_network();
         self.keep_item_row(addrs);
         if addrs.playable() {
+            let since = *self.playable_since.get_or_insert_with(Instant::now);
             self.note_character(addrs);
-            self.grant_item(addrs);
+            if since.elapsed() >= GRANT_SETTLE {
+                self.grant_item(addrs);
+            }
+        } else {
+            self.playable_since = None;
         }
         if ITEM_USED.swap(false, Ordering::SeqCst) {
             self.on_item_used(addrs);
@@ -383,7 +395,7 @@ impl Mod {
             return;
         }
         self.item_row = match read_param(current).map(|bytes| item::add_row(&bytes)) {
-            Some(Ok(Some(with_row))) => {
+            Ok(Ok(Some(with_row))) => {
                 let copy: &'static mut [u8] = Vec::leak(with_row);
                 let new = copy.as_ptr() as usize;
                 if addrs.set_item_param(new) {
@@ -394,13 +406,13 @@ impl Mod {
                     ItemRow::Failed(current)
                 }
             }
-            Some(Ok(None)) => ItemRow::In(current),
-            Some(Err(e)) => {
+            Ok(Ok(None)) => ItemRow::In(current),
+            Ok(Err(e)) => {
                 log::line(format!("couldn't add the item row, so the item won't be given: {e}"));
                 ItemRow::Failed(current)
             }
-            None => {
-                log::line(format!("couldn't read ItemParam at {current:#x}, so the item won't be given"));
+            Err(e) => {
+                log::line(format!("couldn't read ItemParam at {current:#x}, so the item won't be given: {e}"));
                 ItemRow::Failed(current)
             }
         };
@@ -431,6 +443,12 @@ impl Mod {
         let marker = self.marker(&name);
         if marker.exists() {
             self.item_settled = true;
+            return;
+        }
+        if addrs.item_give.is_none() {
+            // Not marked as given, so a launch that can find ItemGive still hands it out.
+            self.item_settled = true;
+            log::line(format!("couldn't give the item to {}: ItemGive wasn't found", String::from_utf16_lossy(&name)));
             return;
         }
         let a = *addrs;

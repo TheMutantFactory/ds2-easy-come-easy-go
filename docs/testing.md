@@ -21,7 +21,7 @@ Releases follow Git Flow (`feature/*` into `develop`, `release/*` or `hotfix/*` 
 
 | Check | Where |
 |---|---|
-| Unit tests: settings files including binary garbage, adding the item's row, the hook lock, a signature matching a hooked function, Seamless launcher detection | `cargo test --workspace`, here or through the runner |
+| Unit tests: settings files including binary garbage, adding the item's row (also to an editor-saved param with row names), the hook lock, a signature matching a hooked function, Seamless launcher detection | `cargo test --workspace`, here or through the runner |
 | Every signature found exactly once, also under another mod's hook | Runner, offline |
 | Breaking one signature turns off only the feature using it, with an error naming it | Runner, offline |
 | Easy Go's name and description show | Every in-game scenario |
